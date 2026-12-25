@@ -239,7 +239,6 @@
     </div>
   </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 <script>
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
@@ -285,22 +284,71 @@ const FINGER_TIPS = [4, 8, 12, 16, 20];
 const FINGER_PIPS = [3, 6, 10, 14, 18];
 const FINGER_NAMES = ['拇指', '食指', '中指', '无名指', '小指'];
 
-function initHands() {
+function loadHandsScript(base) {
+  return new Promise((resolve, reject) => {
+    if (window.Hands) {
+      resolve(base);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = `${base}/hands.js`;
+    script.crossOrigin = 'anonymous';
+    script.onload = () => {
+      if (window.Hands) resolve(base);
+      else reject(new Error(`Hands global missing: ${base}`));
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error(`Hands script load failed: ${base}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+async function ensureHands(cdnBase) {
+  const version = '0.4.1675469240';
+  const candidates = [...new Set([
+    cdnBase,
+    `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${version}`,
+    `https://unpkg.com/@mediapipe/hands@${version}`
+  ].filter(Boolean))];
+  let lastError = null;
+  for (const base of candidates) {
+    try {
+      return await loadHandsScript(base);
+    } catch (error) {
+      lastError = error;
+      console.warn('[MediaPipe]', error.message);
+    }
+  }
+  throw lastError || new Error('MediaPipe Hands 加载失败');
+}
+
+async function initHands() {
+  const statusModel = document.getElementById('statusModel');
   const params = new URLSearchParams(location.search);
   const userCdn = params.get('cdn');
   const hrCdn = params.get('hr');
+  const version = hrCdn || '0.4.1675469240';
   const CDN_BASES = {
-    jsdelivr: 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240',
-    unpkg: 'https://unpkg.com/@mediapipe/hands@0.4.1675469240',
-    cdnjs: 'https://cdnjs.cloudflare.com/ajax/libs/mediapipe-hands/0.4.1675469240/standard'
+    jsdelivr: `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${version}`,
+    unpkg: `https://unpkg.com/@mediapipe/hands@${version}`
   };
   const cdnBase = (userCdn && CDN_BASES[userCdn]) || CDN_BASES.jsdelivr;
-  if (hrCdn) {
-    CDN_BASES.jsdelivr = CDN_BASES.jsdelivr.replace('0.4.1675469240', hrCdn);
+  statusModel.textContent = '模型: CDN加载中';
+
+  let activeBase;
+  try {
+    activeBase = await ensureHands(cdnBase);
+  } catch (error) {
+    statusModel.textContent = '模型: CDN加载失败，请检查网络';
+    console.error('[MediaPipe] init failed:', error);
+    return;
   }
-  console.log('[MediaPipe] CDN:', cdnBase);
+
+  console.log('[MediaPipe] CDN:', activeBase);
   hands = new Hands({
-    locateFile: (file) => `${cdnBase}/${file}`
+    locateFile: (file) => `${activeBase}/${file}`
   });
   hands.setOptions({
     maxNumHands: 2,
@@ -310,6 +358,7 @@ function initHands() {
   });
   hands.onResults(onHandsResults);
   handsReady = true;
+  statusModel.textContent = '模型: 就绪';
   drawIdleScreen();
 }
 
@@ -757,7 +806,10 @@ window.addEventListener('beforeunload', () => {
 });
 
 // 启动
-initHands();
+initHands().catch((error) => {
+  document.getElementById('statusModel').textContent = '模型: 初始化失败';
+  console.error(error);
+});
 </script>
 </body>
 </html>
