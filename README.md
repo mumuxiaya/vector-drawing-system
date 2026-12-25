@@ -8,6 +8,14 @@
 
 ---
 
+## 在线体验
+
+GitHub Pages 地址：<https://mumuxiaya.github.io/vector-drawing-system/>
+
+建议使用最新版 Chrome 或 Edge 打开，并允许浏览器访问摄像头。摄像头功能必须通过 `https://` 或 `http://localhost` 访问。
+
+---
+
 ## 功能特性
 
 - **实时手势追踪**：基于 MediaPipe Hands（21 个手部关键点），支持摄像头与上传视频两种输入
